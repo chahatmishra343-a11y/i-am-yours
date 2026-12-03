@@ -12,18 +12,28 @@
   canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab}
   canvas:active{cursor:grabbing}
 
+  /* Subtle top-left timer HUD matching reference */
+  .hud-timer{
+    position:fixed;top:16px;left:18px;z-index:6;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:11px;letter-spacing:0.08em;
+    color:rgba(216, 180, 254, 0.45);
+    pointer-events:none;user-select:none;
+  }
+  .hud-timer span{color:#d88cff;margin-right:5px}
+
   /* Lower gifting dedication area */
   .dedication{
     position:fixed;
-    bottom:11%;
+    bottom:10.5%;
     left:50%;
     transform:translateX(-50%);
     z-index:6;
     text-align:center;
     pointer-events:none;
     user-select:none;
-    width:90vw;
-    max-width:680px;
+    width:92vw;
+    max-width:700px;
   }
   .dedication-line{
     font-family:Georgia,"Times New Roman",serif;
@@ -31,7 +41,7 @@
     letter-spacing:0.04em;
     color:#f3e8ff;
     text-shadow:
-      0 0 14px rgba(168, 85, 247, 0.75),
+      0 0 14px rgba(168, 85, 247, 0.78),
       0 0 34px rgba(88, 28, 135, 0.95);
     line-height:1.25;
   }
@@ -40,26 +50,26 @@
     color:#d88cff;
     margin:0 0.28em;
     text-shadow:
-      0 0 16px rgba(216, 140, 255, 0.9),
-      0 0 38px rgba(107, 33, 168, 0.95);
+      0 0 16px rgba(216, 140, 255, 0.92),
+      0 0 38px rgba(107, 33, 168, 0.98);
   }
   .dedication-sub{
-    margin-top:6px;
-    font-size:11px;
-    letter-spacing:0.24em;
+    margin-top:5px;
+    font-size:10px;
+    letter-spacing:0.26em;
     text-transform:uppercase;
-    color:rgba(216, 180, 254, 0.45);
+    color:rgba(216, 180, 254, 0.42);
   }
 
   /* Minimal floating gift customizer */
   .gift-ui{
-    position:fixed;top:16px;right:16px;z-index:10;
+    position:fixed;top:14px;right:16px;z-index:10;
     display:flex;flex-direction:column;align-items:flex-end;gap:8px;
   }
   .gift-toggle{
-    background:rgba(38, 7, 56, 0.6);
-    border:1px solid rgba(192, 132, 252, 0.3);
-    color:rgba(243, 232, 255, 0.9);
+    background:rgba(38, 7, 56, 0.58);
+    border:1px solid rgba(192, 132, 252, 0.30);
+    color:rgba(243, 232, 255, 0.90);
     padding:7px 14px;border-radius:999px;
     font-size:12px;letter-spacing:0.04em;cursor:pointer;
     backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
@@ -72,11 +82,11 @@
 
   .gift-panel{
     display:none;flex-direction:column;gap:9px;
-    background:rgba(18, 4, 28, 0.88);
-    border:1px solid rgba(192, 132, 252, 0.3);
+    background:rgba(16, 3, 26, 0.90);
+    border:1px solid rgba(192, 132, 252, 0.32);
     padding:14px;border-radius:14px;width:230px;
     backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-    box-shadow:0 12px 34px rgba(0,0,0,0.8);
+    box-shadow:0 12px 34px rgba(0,0,0,0.85);
   }
   .gift-panel.open{display:flex}
   .gift-panel label{
@@ -99,17 +109,27 @@
   }
   .share-btn:hover{opacity:0.9}
 
-  /* Subtle creator watermark at the bottom */
+  /* Bottom-left subtle stats & creator watermark */
+  .stats-hud{
+    position:fixed;bottom:14px;left:18px;z-index:5;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:10px;line-height:1.55;letter-spacing:0.06em;
+    color:rgba(216, 180, 254, 0.30);
+    pointer-events:none;user-select:none;
+  }
   .watermark{
-    position:fixed;bottom:12px;left:50%;transform:translateX(-50%);
-    z-index:5;pointer-events:none;user-select:none;
-    font-size:11px;letter-spacing:0.22em;text-transform:lowercase;
-    color:rgba(216, 180, 254, 0.24);
+    position:fixed;bottom:14px;right:18px;z-index:5;
+    pointer-events:none;user-select:none;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:11px;letter-spacing:0.18em;text-transform:lowercase;
+    color:rgba(216, 180, 254, 0.32);
   }
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
+
+<div class="hud-timer"><span>♥</span><b id="timerOut">t 00.00s</b></div>
 
 <div class="dedication" aria-live="polite">
   <div class="dedication-line">
@@ -129,10 +149,11 @@
   </div>
 </div>
 
-<div class="watermark">chahatmishra</div>
+<div class="stats-hud" id="statsHud"></div>
+<div class="watermark">@chahatmishra • 2026</div>
 
 <script>
-// 1. Personalization & URL Sync
+// 1. Gift Personalization & Shareable URL
 const params = new URLSearchParams(window.location.search);
 let senderName = (params.get('from') || params.get('sender') || "").trim().slice(0, 18);
 let receiverName = (params.get('to') || params.get('receiver') || "").trim().slice(0, 18);
@@ -144,6 +165,8 @@ const receiverInput = document.getElementById('receiverInput');
 const toggleBtn = document.getElementById('toggleBtn');
 const giftPanel = document.getElementById('giftPanel');
 const copyBtn = document.getElementById('copyBtn');
+const timerOut = document.getElementById('timerOut');
+const statsHud = document.getElementById('statsHud');
 
 function syncNames() {
   const s = senderName || "Me";
@@ -171,7 +194,6 @@ toggleBtn.addEventListener('click', e => {
 });
 giftPanel.addEventListener('pointerdown', e => e.stopPropagation());
 giftPanel.addEventListener('keydown', e => e.stopPropagation());
-
 senderInput.addEventListener('input', () => { senderName = senderInput.value.trim(); syncNames(); });
 receiverInput.addEventListener('input', () => { receiverName = receiverInput.value.trim(); syncNames(); });
 
@@ -186,7 +208,7 @@ copyBtn.addEventListener('click', async () => {
   }
 });
 
-// 2. Multilingual "I love you" phrases (Hindi, Bhojpuri, Maithili, Greek, Spanish, etc.)
+// 2. Multilingual "I love you" Phrases (Hindi, Bhojpuri, Maithili, Greek & 50+ languages)
 const PHRASES = [
   "मैं तुमसे प्यार करता हूँ",
   "Σ' αγαπώ",
@@ -213,6 +235,11 @@ const PHRASES = [
   "હું તને પ્રેમ કરું છું",
   "நான் உன்னை காதலிக்கிறேன்",
   "నేను నిన్ను ప్రేమిస్తున్నాను",
+  "ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ",
+  "ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു",
+  "ମୁଁ ତୁମକୁ ଭଲପାଏ",
+  "মই তোমাক ভাল পাওঁ",
+  "म तिमीलाई माया गर्छु",
   "Nakupenda",
   "Mahal kita",
   "Anh yêu em",
@@ -221,11 +248,70 @@ const PHRASES = [
   "Jag älskar dig",
   "Kocham Cię",
   "Te iubesc",
+  "Я тебе кохаю",
+  "Aku cinta kamu",
+  "Saya cintakan awak",
+  "Aloha au iā ʻoe",
+  "Tá grá agam duit",
+  "Rwy'n dy garu di",
+  "Minä rakastan sinua",
+  "Jeg elsker deg",
+  "Jeg elsker dig",
+  "Miluji tě",
+  "Szeretlek",
+  "אני אוהב אותך",
+  "Te quiero",
   "Σ' αγαπώ πολύ",
-  "मैं तुमसे प्यार करता हूँ",
-  "हम तोहरा से प्यार करीला"
+  "हमरा तोहरा से प्यार बा",
+  "मुझे तुमसे प्यार है",
+  "Volim te",
+  "Te dua",
+  "Ljubim te",
+  "Ma armastan sind",
+  "Es tevi mīlu",
+  "Aš tave myliu",
+  "Ég elska þig",
+  "Ina son ka",
+  "Ndiyakuthanda",
+  "Ke a go rata"
 ];
 
+// 3. Build High-DPI Transparent Phrase Texture Atlas (2048 x 2048)
+const ATLAS_SIZE = 2048;
+const atlas = document.createElement('canvas');
+atlas.width = ATLAS_SIZE;
+atlas.height = ATLAS_SIZE;
+const actx = atlas.getContext('2d');
+actx.clearRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
+actx.fillStyle = '#ffffff';
+actx.textBaseline = 'middle';
+actx.font = '600 28px "Segoe UI","Nirmala UI","Noto Sans Devanagari","Noto Sans",sans-serif';
+
+const phraseBoxes = [];
+let curX = 12, curY = 26;
+const rowPitch = 44;
+
+for (let i = 0; i < PHRASES.length; i++) {
+  const txt = PHRASES[i];
+  const w = Math.ceil(actx.measureText(txt).width) + 10;
+  if (curX + w > ATLAS_SIZE - 12) {
+    curX = 12;
+    curY += rowPitch;
+  }
+  actx.fillText(txt, curX + 5, curY);
+  phraseBoxes.push({
+    text: txt,
+    len: txt.length,
+    u0: curX / ATLAS_SIZE,
+    v0: (curY - 19) / ATLAS_SIZE,
+    u1: (curX + w) / ATLAS_SIZE,
+    v1: (curY + 19) / ATLAS_SIZE,
+    aspect: w / 38
+  });
+  curX += w + 14;
+}
+
+// 4. 3D Heart Shell Math (Exact horizontal scanline loops -> zero folding or shards!)
 const TAU = Math.PI * 2;
 const cv = document.getElementById('gl');
 const gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
@@ -234,5 +320,448 @@ let _s = 20261203;
 function rand() { _s = (_s * 1664525 + 1013904223) >>> 0; return _s / 4294967296; }
 const rnd = (a, b) => a + rand() * (b - a);
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
-const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
-const mix3 = (a, b, t) => [a[0] + (b[0
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+function heartBoundary(t) {
+  const x = 16 * Math.pow(Math.sin(t), 3);
+  const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+  return [x / 16.0, (y + 2.4) / 16.0];
+}
+
+const POLY_N = 400;
+const poly = [];
+for (let i = 0; i < POLY_N; i++) poly.push(heartBoundary((i / POLY_N) * TAU));
+
+function distToBoundary(px, py) {
+  let minD2 = 1e9;
+  for (let i = 0, j = POLY_N - 1; i < POLY_N; j = i++) {
+    const ax = poly[j][0], ay = poly[j][1];
+    const bx = poly[i][0], by = poly[i][1];
+    const vx = bx - ax, vy = by - ay;
+    const l2 = vx * vx + vy * vy || 1e-9;
+    const t = clamp(((px - ax) * vx + (py - ay) * vy) / l2, 0, 1);
+    const dx = px - (ax + t * vx), dy = py - (ay + t * vy);
+    const d2 = dx * dx + dy * dy;
+    if (d2 < minD2) minD2 = d2;
+  }
+  return Math.sqrt(minD2);
+}
+
+function getHorizontalIntervals(y) {
+  const xs = [];
+  for (let i = 0, j = POLY_N - 1; i < POLY_N; j = i++) {
+    const ay = poly[j][1], by = poly[i][1];
+    if ((ay <= y && by > y) || (by <= y && ay > y)) {
+      const ax = poly[j][0], bx = poly[i][0];
+      xs.push(ax + (y - ay) * (bx - ax) / (by - ay));
+    }
+  }
+  xs.sort((a, b) => a - b);
+  const intervals = [];
+  for (let k = 0; k + 1 < xs.length; k += 2) {
+    if (xs[k + 1] - xs[k] > 0.07) intervals.push([xs[k], xs[k + 1]]);
+  }
+  return intervals;
+}
+
+// Wrap crisp 3D phrase ribbon strips around every horizontal latitude loop of the heart
+const V_DATA = [];
+const I_DATA = [];
+let totalPhrasesPlaced = 0;
+let totalLettersPlaced = 0;
+
+// Vertex format: aPos(3), aUV(2), aMeta(4: revealStart, revealEnd, seed, tint)
+function addVert(p, uv, r0, r1, seed, tint) {
+  V_DATA.push(p[0], p[1], p[2], uv[0], uv[1], r0, r1, seed, tint);
+  return (V_DATA.length / 9) - 1;
+}
+
+const ROWS = 34;
+const yMin = -0.87, yMax = 0.62;
+const rowStep = (yMax - yMin) / (ROWS - 1);
+const halfH = rowStep * 0.43; // Crisp vertical spacing between rows
+let phraseCursor = 0;
+
+for (let r = 0; r < ROWS; r++) {
+  const y = yMax - r * rowStep; // Top to bottom
+  const intervals = getHorizontalIntervals(y);
+  const rowFrac = r / (ROWS - 1);
+
+  for (const [xa, xb] of intervals) {
+    const midX = 0.5 * (xa + xb);
+    const halfW = 0.5 * (xb - xa);
+
+    // Sample closed 3D loop around front (+z) and back (-z) with uniform arc length
+    const SAMPLES = 160;
+    const pts = [];
+    const cumS = [0];
+
+    for (let i = 0; i <= SAMPLES; i++) {
+      const th = (i / SAMPLES) * TAU;
+      const x = midX - halfW * Math.cos(th);
+      const d = distToBoundary(x, y);
+      const dome = 0.35 * Math.pow(clamp(d / 0.44, 0, 1), 0.48);
+      const sinTh = Math.sin(th);
+      const z = Math.sign(sinTh) * dome * Math.pow(Math.abs(sinTh), 0.25);
+      pts.push([x, y, z]);
+      if (i > 0) {
+        const prev = pts[i - 1];
+        cumS.push(cumS[i - 1] + Math.hypot(x - prev[0], z - prev[2]));
+      }
+    }
+
+    const perim = cumS[SAMPLES];
+    function evalAtS(sTarget) {
+      const s = ((sTarget % perim) + perim) % perim;
+      let lo = 0, hi = SAMPLES;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cumS[mid] <= s) lo = mid; else hi = mid;
+      }
+      const span = (cumS[hi] - cumS[lo]) || 1e-6;
+      const t = (s - cumS[lo]) / span;
+      const p0 = pts[lo], p1 = pts[hi];
+      return [
+        p0[0] + (p1[0] - p0[0]) * t,
+        y,
+        p0[2] + (p1[2] - p0[2]) * t
+      ];
+    }
+
+    // Tile phrases seamlessly around the entire 3D perimeter of this row
+    let sCursor = rnd(0, 0.14);
+    const gap = 0.036;
+
+    while (sCursor < perim - 0.08) {
+      const box = phraseBoxes[phraseCursor % phraseBoxes.length];
+      phraseCursor++;
+
+      const stripW = halfH * 2.0 * box.aspect;
+      if (sCursor + stripW > perim - 0.02) break;
+
+      // Typewriter reveal timing (flows top-to-bottom with organic stagger)
+      const rStart = rowFrac * 0.78 + rnd(0.0, 0.14);
+      const rEnd = Math.min(1.0, rStart + 0.06 + stripW * 0.08);
+      const seed = rand();
+      const tint = (r % 3) / 2;
+
+      const segs = Math.max(4, Math.ceil(stripW / 0.024));
+      let prevTop = -1, prevBot = -1;
+
+      for (let k = 0; k <= segs; k++) {
+        const frac = k / segs;
+        const pCenter = evalAtS(sCursor + frac * stripW);
+        const u = box.u0 + frac * (box.u1 - box.u0);
+
+        const idxTop = addVert([pCenter[0], pCenter[1] + halfH, pCenter[2]], [u, box.v0], rStart, rEnd, seed, tint);
+        const idxBot = addVert([pCenter[0], pCenter[1] - halfH, pCenter[2]], [u, box.v1], rStart, rEnd, seed, tint);
+
+        if (k > 0) {
+          I_DATA.push(prevTop, prevBot, idxTop, idxTop, prevBot, idxBot);
+        }
+        prevTop = idxTop;
+        prevBot = idxBot;
+      }
+
+      totalPhrasesPlaced++;
+      totalLettersPlaced += box.len;
+      sCursor += stripW + gap;
+    }
+  }
+}
+
+statsHud.innerHTML = `languages 52 &nbsp; phrases ${totalPhrasesPlaced}<br>letters ${totalLettersPlaced.toLocaleString()}`;
+
+// 5. WebGL Shaders (Crisp Alpha-Cutout Typography + 3D Dark Violet Depth & Sheen)
+const VS = `
+attribute vec3 aPos;
+attribute vec2 aUV;
+attribute vec4 aMeta;
+uniform mat3 uR;
+uniform float uF, uAsp, uT, uReveal, uPulse;
+varying vec2 vUV;
+varying vec3 vWorldPos;
+varying float vTipGlow, vTint;
+
+void main(){
+  float rStart = aMeta.x;
+  float rEnd   = aMeta.y;
+  float seed   = aMeta.z;
+  vTint        = aMeta.w;
+
+  // Typewriter reveal progress along each phrase
+  float prog = clamp((uReveal - rStart) / max(0.001, rEnd - rStart), 0.0, 1.0);
+  if (prog <= 0.001) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    vUV = aUV;
+    vWorldPos = vec3(0.0);
+    vTipGlow = 0.0;
+    return;
+  }
+
+  // Highlight active typing tip
+  vTipGlow = (1.0 - smoothstep(0.65, 1.0, prog)) * step(0.01, prog) * step(uReveal, 0.995);
+
+  // Subtle heartbeat pulse
+  float beat = 1.0 + 0.020 * sin(uT * 2.5) + 0.009 * sin(uT * 5.0) + 0.05 * uPulse;
+  vec3 p = aPos * beat;
+  vec3 q = uR * p;
+  vWorldPos = q;
+  vUV = aUV;
+
+  float w = 5.2 - q.z;
+  // Positioned in upper/center area above "Sender te amo Receiver"
+  gl_Position = vec4(q.x * uF / uAsp, (q.y + 0.24) * uF, (-q.z * 0.18) * w, w);
+}`;
+
+const FS = `
+precision mediump float;
+uniform sampler2D uAtlas;
+uniform float uT, uPulse;
+varying vec2 vUV;
+varying vec3 vWorldPos;
+varying float vTipGlow, vTint;
+
+void main(){
+  float a = texture2D(uAtlas, vUV).a;
+  // Discard transparent pixels so background stays 100% pure pitch-black
+  if (a < 0.14) discard;
+
+  // 3D Depth shading: front letters glow bright lavender, side/back letters deepen to Dark Violet
+  float depth = clamp((vWorldPos.z + 0.36) / 0.72, 0.0, 1.0);
+  float depthShade = mix(0.22, 1.0, pow(depth, 1.25));
+
+  // Dark Violet -> African Violet -> French Lilac -> English Lavender palette
+  vec3 darkViolet   = vec3(0.26, 0.04, 0.46);
+  vec3 africanViolet= vec3(0.62, 0.20, 0.88);
+  vec3 frenchLilac  = vec3(0.82, 0.56, 0.98);
+  vec3 engLavender  = vec3(0.96, 0.88, 1.00);
+
+  vec3 rowBase = mix(africanViolet, frenchLilac, vTint);
+  vec3 strokeCol = mix(darkViolet, rowBase, depthShade);
+
+  // Crisp inner glyph core vs soft violet outer anti-alias halo
+  float core = smoothstep(0.22, 0.72, a);
+  vec3 col = mix(darkViolet * 1.2, mix(strokeCol, engLavender, core * 0.65 * depth), a);
+
+  // Sweeping satin light sheen across the turning 3D heart
+  float sweep = sin(vWorldPos.x * 2.7 + vWorldPos.y * 1.4 - uT * 1.45);
+  float sheen = smoothstep(0.68, 1.0, sweep) * depth;
+  col = mix(col, engLavender, sheen * 0.55 + vTipGlow * 0.85 + uPulse * 0.35);
+
+  gl_FragColor = vec4(col * depthShade + darkViolet * 0.12, 1.0);
+}`;
+
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+gl.useProgram(prog);
+
+const loc = {
+  aPos:  gl.getAttribLocation(prog, 'aPos'),
+  aUV:   gl.getAttribLocation(prog, 'aUV'),
+  aMeta: gl.getAttribLocation(prog, 'aMeta'),
+};
+const U = {
+  uR:      gl.getUniformLocation(prog, 'uR'),
+  uF:      gl.getUniformLocation(prog, 'uF'),
+  uAsp:    gl.getUniformLocation(prog, 'uAsp'),
+  uT:      gl.getUniformLocation(prog, 'uT'),
+  uReveal: gl.getUniformLocation(prog, 'uReveal'),
+  uPulse:  gl.getUniformLocation(prog, 'uPulse'),
+  uAtlas:  gl.getUniformLocation(prog, 'uAtlas'),
+};
+
+const vBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, vBuf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V_DATA), gl.STATIC_DRAW);
+
+const iBuf = gl.createBuffer();
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iBuf);
+gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(I_DATA), gl.STATIC_DRAW);
+
+// Enable 32-bit element indices if needed (fallback handled cleanly)
+const extUint = gl.getExtension('OES_element_index_uint');
+const idxType = extUint ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+if (!extUint) {
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(I_DATA), gl.STATIC_DRAW);
+}
+
+const atlasTex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
+gl.generateMipmap(gl.TEXTURE_2D);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+// 6. Ambient Dark Violet & Lavender Stardust
+const DUST = [];
+const DUST_COLS = [
+  [0.26, 0.04, 0.46],
+  [0.48, 0.12, 0.76],
+  [0.72, 0.34, 0.94],
+  [0.92, 0.80, 1.00],
+];
+for (let i = 0; i < 650; i++) {
+  const th = rnd(0, TAU), rad = rnd(0.95, 2.25);
+  const c = DUST_COLS[Math.floor(rand() * DUST_COLS.length)];
+  DUST.push(rad * Math.cos(th), rnd(-1.2, 1.4), rad * Math.sin(th) * 0.8, c[0], c[1], c[2], rnd(0, 1));
+}
+const DUST_VS = `
+attribute vec3 aPos, aCol; attribute float aSeed;
+uniform mat3 uR; uniform float uT, uF, uAsp, uPs;
+varying vec4 vC;
+void main(){
+  vec3 p = aPos + vec3(0.07*sin(uT*0.6 + aSeed*30.0), 0.13*sin(uT*0.45 + aSeed*22.0), 0.07*cos(uT*0.55 + aSeed*18.0));
+  vec3 q = uR * p; float w = 5.2 - q.z;
+  gl_Position = vec4(q.x * uF / uAsp, (q.y + 0.24) * uF, (-q.z * 0.18) * w, w);
+  gl_PointSize = uPs * (5.2 / w) * (0.7 + 0.5 * sin(uT * 2.8 + aSeed * 50.0));
+  vC = vec4(aCol, 0.45 + 0.45 * sin(uT * 2.5 + aSeed * 40.0));
+}`;
+const DUST_FS = `precision mediump float; varying vec4 vC; void main(){ gl_FragColor = vC; }`;
+const dProg = gl.createProgram();
+gl.attachShader(dProg, compile(gl.VERTEX_SHADER, DUST_VS));
+gl.attachShader(dProg, compile(gl.FRAGMENT_SHADER, DUST_FS));
+gl.linkProgram(dProg);
+const dLoc = { aPos: gl.getAttribLocation(dProg, 'aPos'), aCol: gl.getAttribLocation(dProg, 'aCol'), aSeed: gl.getAttribLocation(dProg, 'aSeed') };
+const dUni = { uR: gl.getUniformLocation(dProg, 'uR'), uT: gl.getUniformLocation(dProg, 'uT'), uF: gl.getUniformLocation(dProg, 'uF'), uAsp: gl.getUniformLocation(dProg, 'uAsp'), uPs: gl.getUniformLocation(dProg, 'uPs') };
+const dBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, dBuf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(DUST), gl.STATIC_DRAW);
+
+// 7. Resize & Interactive Orbit / Tap Controls
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  gl.viewport(0, 0, cv.width, cv.height);
+}
+addEventListener('resize', resize);
+resize();
+
+let rotY = -0.22, rotX = 0.05, targetRotX = 0.05;
+let dragging = false, lastX = 0, lastY = 0, movedDist = 0;
+let t = 0, pulse = 0, paused = false, last = performance.now();
+
+cv.addEventListener('pointerdown', e => {
+  dragging = true;
+  lastX = e.clientX; lastY = e.clientY;
+  movedDist = 0;
+  pulse = 1.0;
+});
+addEventListener('pointermove', e => {
+  if (!dragging) {
+    targetRotX = 0.05 + (e.clientY / H - 0.5) * 0.22;
+    return;
+  }
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  movedDist += Math.hypot(dx, dy);
+  lastX = e.clientX; lastY = e.clientY;
+  rotY += dx * 0.008;
+  targetRotX = clamp(targetRotX + dy * 0.006, -0.55, 0.55);
+});
+addEventListener('pointerup', () => {
+  // Clean tap replays the typing -> turning sequence from t = 0!
+  if (dragging && movedDist < 6) {
+    t = 0;
+    rotY = -0.22;
+  }
+  dragging = false;
+});
+addEventListener('keydown', e => {
+  if (e.key === ' ') { paused = !paused; e.preventDefault(); }
+});
+
+function renderLoop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+
+  if (!paused) {
+    t += dt;
+    pulse = Math.max(0, pulse - dt * 0.9);
+    // Stage 1 (0s - 4.8s): gentle angle while typing in; Stage 2 (4.8s+): continuous 360° turning
+    if (!dragging) {
+      if (t < 4.8) {
+        rotY = -0.22 + (t / 4.8) * 0.22;
+      } else {
+        rotY += dt * 0.65;
+      }
+    }
+  }
+  rotX += (targetRotX - rotX) * 0.07;
+
+  const reveal = clamp(t / 4.8, 0.0, 1.0);
+  timerOut.textContent = `t ${t.toFixed(2).padStart(5, '0')}s`;
+
+  const cy = Math.cos(rotY), sy = Math.sin(rotY);
+  const cx = Math.cos(rotX), sx = Math.sin(rotX);
+  const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
+  const asp = cv.width / cv.height;
+  const focal = Math.min(5.2 / 2.25, 5.2 * asp / 1.95);
+
+  gl.depthMask(true);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+  // 1. Render Crisp 3D Multilingual Letter Heart
+  gl.useProgram(prog);
+  gl.disable(gl.BLEND);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.disable(gl.CULL_FACE);
+
+  gl.uniformMatrix3fv(U.uR, false, R);
+  gl.uniform1f(U.uF, focal);
+  gl.uniform1f(U.uAsp, asp);
+  gl.uniform1f(U.uT, t);
+  gl.uniform1f(U.uReveal, reveal);
+  gl.uniform1f(U.uPulse, pulse);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+  gl.uniform1i(U.uAtlas, 0);
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, vBuf);
+  const S = 36;
+  gl.enableVertexAttribArray(loc.aPos);  gl.vertexAttribPointer(loc.aPos,  3, gl.FLOAT, false, S, 0);
+  gl.enableVertexAttribArray(loc.aUV);   gl.vertexAttribPointer(loc.aUV,   2, gl.FLOAT, false, S, 12);
+  gl.enableVertexAttribArray(loc.aMeta); gl.vertexAttribPointer(loc.aMeta, 4, gl.FLOAT, false, S, 20);
+
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iBuf);
+  gl.drawElements(gl.TRIANGLES, I_DATA.length, idxType, 0);
+
+  // 2. Render Subtle Floating Dark Violet & Lavender Stardust
+  gl.useProgram(dProg);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.depthMask(false);
+
+  gl.uniformMatrix3fv(dUni.uR, false, R);
+  gl.uniform1f(dUni.uT, t);
+  gl.uniform1f(dUni.uF, focal);
+  gl.uniform1f(dUni.uAsp, asp);
+  gl.uniform1f(dUni.uPs, Math.max(1.6, Math.min(cv.height, cv.width * 1.2) / 900 * 2.2));
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, dBuf);
+  gl.enableVertexAttribArray(dLoc.aPos);  gl.vertexAttribPointer(dLoc.aPos,  3, gl.FLOAT, false, 28, 0);
+  gl.enableVertexAttribArray(dLoc.aCol);  gl.vertexAttribPointer(dLoc.aCol,  3, gl.FLOAT, false, 28, 12);
+  gl.enableVertexAttribArray(dLoc.aSeed); gl.vertexAttribPointer(dLoc.aSeed, 1, gl.FLOAT, false, 28, 24);
+  gl.drawArrays(gl.POINTS, 0, DUST.length / 7);
+
+  requestAnimationFrame(renderLoop);
+}
+requestAnimationFrame(renderLoop);
+</script>
+</body>
+</html>
