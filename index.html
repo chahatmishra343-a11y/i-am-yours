@@ -12,7 +12,7 @@
   canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab}
   canvas:active{cursor:grabbing}
 
-  /* Subtle top-left timer HUD matching reference */
+  /* Top-left timer HUD */
   .hud-timer{
     position:fixed;top:16px;left:18px;z-index:6;
     font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -20,7 +20,7 @@
     color:rgba(216, 180, 254, 0.45);
     pointer-events:none;user-select:none;
   }
-  .hud-timer span{color:#d88cff;margin-right:5px}
+  .hud-timer span{color:#c084fc;margin-right:6px}
 
   /* Lower gifting dedication area */
   .dedication{
@@ -67,9 +67,9 @@
     display:flex;flex-direction:column;align-items:flex-end;gap:8px;
   }
   .gift-toggle{
-    background:rgba(38, 7, 56, 0.58);
+    background:rgba(38, 7, 56, 0.60);
     border:1px solid rgba(192, 132, 252, 0.30);
-    color:rgba(243, 232, 255, 0.90);
+    color:rgba(243, 232, 255, 0.92);
     padding:7px 14px;border-radius:999px;
     font-size:12px;letter-spacing:0.04em;cursor:pointer;
     backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
@@ -109,7 +109,7 @@
   }
   .share-btn:hover{opacity:0.9}
 
-  /* Bottom-left subtle stats & creator watermark */
+  /* Bottom-left stats & bottom-right creator signature */
   .stats-hud{
     position:fixed;bottom:14px;left:18px;z-index:5;
     font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -122,7 +122,7 @@
     pointer-events:none;user-select:none;
     font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
     font-size:11px;letter-spacing:0.18em;text-transform:lowercase;
-    color:rgba(216, 180, 254, 0.32);
+    color:rgba(216, 180, 254, 0.34);
   }
 </style>
 </head>
@@ -153,7 +153,7 @@
 <div class="watermark">@chahatmishra • 2026</div>
 
 <script>
-// 1. Gift Personalization & Shareable URL
+// 1. Gift Personalization & Shareable URL (?from=...&to=...)
 const params = new URLSearchParams(window.location.search);
 let senderName = (params.get('from') || params.get('sender') || "").trim().slice(0, 18);
 let receiverName = (params.get('to') || params.get('receiver') || "").trim().slice(0, 18);
@@ -276,42 +276,7 @@ const PHRASES = [
   "Ke a go rata"
 ];
 
-// 3. Build High-DPI Transparent Phrase Texture Atlas (2048 x 2048)
-const ATLAS_SIZE = 2048;
-const atlas = document.createElement('canvas');
-atlas.width = ATLAS_SIZE;
-atlas.height = ATLAS_SIZE;
-const actx = atlas.getContext('2d');
-actx.clearRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
-actx.fillStyle = '#ffffff';
-actx.textBaseline = 'middle';
-actx.font = '600 28px "Segoe UI","Nirmala UI","Noto Sans Devanagari","Noto Sans",sans-serif';
-
-const phraseBoxes = [];
-let curX = 12, curY = 26;
-const rowPitch = 44;
-
-for (let i = 0; i < PHRASES.length; i++) {
-  const txt = PHRASES[i];
-  const w = Math.ceil(actx.measureText(txt).width) + 10;
-  if (curX + w > ATLAS_SIZE - 12) {
-    curX = 12;
-    curY += rowPitch;
-  }
-  actx.fillText(txt, curX + 5, curY);
-  phraseBoxes.push({
-    text: txt,
-    len: txt.length,
-    u0: curX / ATLAS_SIZE,
-    v0: (curY - 19) / ATLAS_SIZE,
-    u1: (curX + w) / ATLAS_SIZE,
-    v1: (curY + 19) / ATLAS_SIZE,
-    aspect: w / 38
-  });
-  curX += w + 14;
-}
-
-// 4. 3D Heart Shell Math (Exact horizontal scanline loops -> zero folding or shards!)
+// 3. Core Math & Dark Violet Palette (matching Lily & Sunflower engine)
 const TAU = Math.PI * 2;
 const cv = document.getElementById('gl');
 const gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
@@ -320,19 +285,43 @@ let _s = 20261203;
 function rand() { _s = (_s * 1664525 + 1013904223) >>> 0; return _s / 4294967296; }
 const rnd = (a, b) => a + rand() * (b - a);
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const LIGHT = norm([-0.32, 0.56, 0.76]);
 
+const PAL = {
+  midnight:   [0.14, 0.02, 0.26],
+  darkViolet: [0.30, 0.04, 0.50],
+  imperial:   [0.46, 0.09, 0.74],
+  african:    [0.66, 0.22, 0.92],
+  lilac:      [0.82, 0.56, 0.98],
+  lavender:   [0.96, 0.88, 1.00],
+};
+
+// Parametric 2D heart silhouette normalized to [-1, 1]
 function heartBoundary(t) {
   const x = 16 * Math.pow(Math.sin(t), 3);
   const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
   return [x / 16.0, (y + 2.4) / 16.0];
 }
 
-const POLY_N = 400;
+const POLY_N = 320;
 const poly = [];
 for (let i = 0; i < POLY_N; i++) poly.push(heartBoundary((i / POLY_N) * TAU));
 
-function distToBoundary(px, py) {
+function pointInHeart(px, py) {
+  let inside = false;
+  for (let i = 0, j = POLY_N - 1; i < POLY_N; j = i++) {
+    const xi = poly[i][0], yi = poly[i][1];
+    const xj = poly[j][0], yj = poly[j][1];
+    const intersect = ((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi + 1e-9) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function distToEdge(px, py) {
   let minD2 = 1e9;
   for (let i = 0, j = POLY_N - 1; i < POLY_N; j = i++) {
     const ax = poly[j][0], ay = poly[j][1];
@@ -347,209 +336,264 @@ function distToBoundary(px, py) {
   return Math.sqrt(minD2);
 }
 
-function getHorizontalIntervals(y) {
-  const xs = [];
-  for (let i = 0, j = POLY_N - 1; i < POLY_N; j = i++) {
-    const ay = poly[j][1], by = poly[i][1];
-    if ((ay <= y && by > y) || (by <= y && ay > y)) {
-      const ax = poly[j][0], bx = poly[i][0];
-      xs.push(ax + (y - ay) * (bx - ax) / (by - ay));
+// Precompute plump 3D heart cushion depth map
+const GRID = 200;
+const depthMap = new Float32Array(GRID * GRID);
+for (let gy = 0; gy < GRID; gy++) {
+  const py = 1.0 - (gy / (GRID - 1)) * 2.0;
+  for (let gx = 0; gx < GRID; gx++) {
+    const px = -1.0 + (gx / (GRID - 1)) * 2.0;
+    if (pointInHeart(px, py)) {
+      const d = distToEdge(px, py);
+      const dome = 0.34 * Math.pow(clamp(d / 0.44, 0, 1), 0.52);
+      const rim = 0.032 * Math.exp(-Math.pow((d - 0.028) / 0.022, 2));
+      depthMap[gy * GRID + gx] = dome + rim;
+    } else {
+      depthMap[gy * GRID + gx] = -1.0;
     }
   }
-  xs.sort((a, b) => a - b);
-  const intervals = [];
-  for (let k = 0; k + 1 < xs.length; k += 2) {
-    if (xs[k + 1] - xs[k] > 0.07) intervals.push([xs[k], xs[k + 1]]);
-  }
-  return intervals;
 }
 
-// Wrap crisp 3D phrase ribbon strips around every horizontal latitude loop of the heart
-const V_DATA = [];
-const I_DATA = [];
-let totalPhrasesPlaced = 0;
-let totalLettersPlaced = 0;
-
-// Vertex format: aPos(3), aUV(2), aMeta(4: revealStart, revealEnd, seed, tint)
-function addVert(p, uv, r0, r1, seed, tint) {
-  V_DATA.push(p[0], p[1], p[2], uv[0], uv[1], r0, r1, seed, tint);
-  return (V_DATA.length / 9) - 1;
+function sampleHeartZ(px, py) {
+  const fx = ((px + 1.0) * 0.5) * (GRID - 1);
+  const fy = ((1.0 - py) * 0.5) * (GRID - 1);
+  const x0 = Math.floor(fx), y0 = Math.floor(fy);
+  if (x0 < 0 || x0 >= GRID - 1 || y0 < 0 || y0 >= GRID - 1) return -1;
+  const d00 = depthMap[y0 * GRID + x0];
+  const d10 = depthMap[y0 * GRID + x0 + 1];
+  const d01 = depthMap[(y0 + 1) * GRID + x0];
+  const d11 = depthMap[(y0 + 1) * GRID + x0 + 1];
+  if (d00 < 0 || d10 < 0 || d01 < 0 || d11 < 0) return -1;
+  const tx = fx - x0, ty = fy - y0;
+  return (d00 * (1 - tx) + d10 * tx) * (1 - ty) + (d01 * (1 - tx) + d11 * tx) * ty;
 }
 
-const ROWS = 34;
-const yMin = -0.87, yMax = 0.62;
-const rowStep = (yMax - yMin) / (ROWS - 1);
-const halfH = rowStep * 0.43; // Crisp vertical spacing between rows
-let phraseCursor = 0;
+// 4. Rasterize Crisp Multilingual Rows & Sample into Pure 3D Point-Lines
+const TEX = 760;
+const off = document.createElement('canvas');
+off.width = TEX; off.height = TEX;
+const octx = off.getContext('2d');
+octx.fillStyle = '#000';
+octx.fillRect(0, 0, TEX, TEX);
+octx.fillStyle = '#fff';
+octx.textBaseline = 'middle';
+octx.font = '700 18px "Segoe UI","Nirmala UI","Noto Sans Devanagari","Noto Sans",sans-serif';
+
+const ROWS = 24;
+const rowStepPx = (TEX - 48) / ROWS;
+let totalPhrases = 0, totalLetters = 0;
 
 for (let r = 0; r < ROWS; r++) {
-  const y = yMax - r * rowStep; // Top to bottom
-  const intervals = getHorizontalIntervals(y);
-  const rowFrac = r / (ROWS - 1);
+  let line = "";
+  let idx = (r * 3) % PHRASES.length;
+  while (line.length < 68) {
+    const p = PHRASES[idx % PHRASES.length];
+    line += p + "  •  ";
+    totalPhrases++;
+    totalLetters += p.length;
+    idx++;
+  }
+  const y = 24 + (r + 0.5) * rowStepPx;
+  const xOffset = 8 - ((r * 47) % 130);
+  octx.fillText(line, xOffset, y);
+}
 
-  for (const [xa, xb] of intervals) {
-    const midX = 0.5 * (xa + xb);
-    const halfW = 0.5 * (xb - xa);
+statsHud.innerHTML = `languages 54 &nbsp; phrases ${totalPhrases}<br>letters ${totalLetters.toLocaleString()}`;
 
-    // Sample closed 3D loop around front (+z) and back (-z) with uniform arc length
-    const SAMPLES = 160;
-    const pts = [];
-    const cumS = [0];
+const pixels = octx.getImageData(0, 0, TEX, TEX).data;
 
-    for (let i = 0; i <= SAMPLES; i++) {
-      const th = (i / SAMPLES) * TAU;
-      const x = midX - halfW * Math.cos(th);
-      const d = distToBoundary(x, y);
-      const dome = 0.35 * Math.pow(clamp(d / 0.44, 0, 1), 0.48);
-      const sinTh = Math.sin(th);
-      const z = Math.sign(sinTh) * dome * Math.pow(Math.abs(sinTh), 0.25);
-      pts.push([x, y, z]);
-      if (i > 0) {
-        const prev = pts[i - 1];
-        cumS.push(cumS[i - 1] + Math.hypot(x - prev[0], z - prev[2]));
-      }
+// Buffers matching Lily & Sunflower architecture: PTS (GL_POINTS), HAIR (GL_LINES), CONN (GL_LINES), DUST (GL_POINTS)
+const PTS = [], HAIR = [], CONN = [], DUST = [];
+const surfSamples = [];
+
+// Vertex format (11 floats = 44 bytes): aPos(3), aCol(3), aVec(3), aMeta(2: order, seed)
+function put(arr, p, c, v, order, seed) {
+  arr.push(p[0], p[1], p[2], c[0], c[1], c[2], v[0], v[1], v[2], order, seed);
+}
+
+const STEP = 2;
+for (let y = 0; y < TEX; y += STEP) {
+  const py = 1.0 - (y / (TEX - 1)) * 2.0;
+  const rowFrac = y / (TEX - 1);
+
+  for (let x = 0; x < TEX; x += STEP) {
+    const px = -1.0 + (x / (TEX - 1)) * 2.0;
+    const z = sampleHeartZ(px, py);
+    if (z <= 0) continue;
+
+    // Front face (+z) reads left-to-right; Back face (-z) is horizontally mirrored so it ALSO reads left-to-right when turned!
+    const aFront = pixels[(y * TEX + x) * 4] / 255;
+    const mx = TEX - 1 - x;
+    const aBack = pixels[(y * TEX + mx) * 4] / 255;
+
+    if (aFront < 0.28 && aBack < 0.28) continue;
+
+    const colFrac = x / (TEX - 1);
+    const domeRatio = clamp(z / 0.34, 0, 1);
+    const rowWave = 0.5 + 0.5 * Math.sin(rowFrac * 34.0);
+
+    // Dark Violet -> Imperial Purple -> African Violet -> French Lilac -> English Lavender
+    let baseCol = mix3(PAL.darkViolet, PAL.imperial, domeRatio * 0.75);
+    baseCol = mix3(baseCol, PAL.african, domeRatio * 0.65);
+    baseCol = mix3(baseCol, PAL.lilac, Math.pow(domeRatio, 1.5) * 0.65 + rowWave * 0.22);
+    if (domeRatio > 0.78 && rand() < 0.22) baseCol = mix3(baseCol, PAL.lavender, 0.75);
+
+    if (aFront >= 0.28) {
+      const orderF = rowFrac * ROWS + colFrac;
+      const sh = 0.78 + 0.38 * aFront;
+      const pF = [px, py, z + rnd(-0.003, 0.003)];
+      const cF = baseCol.map(v => Math.min(1, v * sh));
+      put(PTS, pF, cF, [0, 0, 0], orderF, rand());
+      if (rand() < 0.06) surfSamples.push(pF);
     }
 
-    const perim = cumS[SAMPLES];
-    function evalAtS(sTarget) {
-      const s = ((sTarget % perim) + perim) % perim;
-      let lo = 0, hi = SAMPLES;
-      while (lo + 1 < hi) {
-        const mid = (lo + hi) >> 1;
-        if (cumS[mid] <= s) lo = mid; else hi = mid;
-      }
-      const span = (cumS[hi] - cumS[lo]) || 1e-6;
-      const t = (s - cumS[lo]) / span;
-      const p0 = pts[lo], p1 = pts[hi];
-      return [
-        p0[0] + (p1[0] - p0[0]) * t,
-        y,
-        p0[2] + (p1[2] - p0[2]) * t
-      ];
-    }
-
-    // Tile phrases seamlessly around the entire 3D perimeter of this row
-    let sCursor = rnd(0, 0.14);
-    const gap = 0.036;
-
-    while (sCursor < perim - 0.08) {
-      const box = phraseBoxes[phraseCursor % phraseBoxes.length];
-      phraseCursor++;
-
-      const stripW = halfH * 2.0 * box.aspect;
-      if (sCursor + stripW > perim - 0.02) break;
-
-      // Typewriter reveal timing (flows top-to-bottom with organic stagger)
-      const rStart = rowFrac * 0.78 + rnd(0.0, 0.14);
-      const rEnd = Math.min(1.0, rStart + 0.06 + stripW * 0.08);
-      const seed = rand();
-      const tint = (r % 3) / 2;
-
-      const segs = Math.max(4, Math.ceil(stripW / 0.024));
-      let prevTop = -1, prevBot = -1;
-
-      for (let k = 0; k <= segs; k++) {
-        const frac = k / segs;
-        const pCenter = evalAtS(sCursor + frac * stripW);
-        const u = box.u0 + frac * (box.u1 - box.u0);
-
-        const idxTop = addVert([pCenter[0], pCenter[1] + halfH, pCenter[2]], [u, box.v0], rStart, rEnd, seed, tint);
-        const idxBot = addVert([pCenter[0], pCenter[1] - halfH, pCenter[2]], [u, box.v1], rStart, rEnd, seed, tint);
-
-        if (k > 0) {
-          I_DATA.push(prevTop, prevBot, idxTop, idxTop, prevBot, idxBot);
-        }
-        prevTop = idxTop;
-        prevBot = idxBot;
-      }
-
-      totalPhrasesPlaced++;
-      totalLettersPlaced += box.len;
-      sCursor += stripW + gap;
+    if (aBack >= 0.28) {
+      const orderB = rowFrac * ROWS + (1.0 - colFrac);
+      const sh = 0.76 + 0.36 * aBack;
+      const pB = [px, py, -z + rnd(-0.003, 0.003)];
+      const cB = baseCol.map(v => Math.min(1, v * sh));
+      put(PTS, pB, cB, [0, 0, 0], orderB, rand());
+      if (rand() < 0.06) surfSamples.push(pB);
     }
   }
 }
 
-statsHud.innerHTML = `languages 52 &nbsp; phrases ${totalPhrasesPlaced}<br>letters ${totalLettersPlaced.toLocaleString()}`;
+// Delicate 3D heart contour rim points + swaying edge filaments (just like Lily & Sunflower petal hairs!)
+const RIM_COUNT = 320;
+for (let i = 0; i < RIM_COUNT; i++) {
+  const th = (i / RIM_COUNT) * TAU;
+  const [bx, by] = heartBoundary(th);
+  const rowFrac = clamp((1.0 - by) * 0.5, 0, 1);
+  const rimOrder = rowFrac * ROWS;
+  const p = [bx, by, 0];
 
-// 5. WebGL Shaders (Crisp Alpha-Cutout Typography + 3D Dark Violet Depth & Sheen)
+  put(PTS, p, PAL.lilac, [0, 0, 0], rimOrder, rand());
+
+  // Fine swaying edge filaments radiating outward from the heart perimeter
+  if (i % 2 === 0) {
+    const outDir = norm([bx, by - 0.15, rnd(-0.35, 0.35)]);
+    const len = rnd(0.035, 0.085);
+    const vec = outDir.map(v => v * len);
+    const seed = rand();
+    put(HAIR, p, PAL.african,  vec, rimOrder, seed);
+    put(HAIR, p, PAL.lavender, vec, rimOrder, seed);
+  }
+}
+
+// Subtle geometric constellation threads behind/inside the heart (signature Lily/Sunflower style)
+const bins = new Map(), bh = 0.03;
+surfSamples.forEach((p, i) => {
+  const k = Math.floor(p[1] / bh);
+  if (!bins.has(k)) bins.set(k, []);
+  bins.get(k).push(i);
+});
+let made = 0, guard = 0;
+while (made < 2400 && guard++ < 120000) {
+  const a = surfSamples[rand() * surfSamples.length | 0];
+  if (!a) break;
+  const row = bins.get(Math.floor(a[1] / bh) + (rand() * 3 | 0) - 1);
+  if (!row) continue;
+  const b = surfSamples[row[rand() * row.length | 0]];
+  const dx = Math.abs(a[0] - b[0]);
+  if (dx < 0.22 || dx > 1.15) continue;
+  const g = rnd(0.28, 0.72);
+  const col = [g * 0.58, g * 0.22, g * 0.92];
+  put(CONN, a, col, [0, 0, 0], 0, rand());
+  put(CONN, b, col, [0, 0, 0], 0, rand());
+  made++;
+}
+
+// Floating Dark Violet & English Lavender stardust
+const DUST_COLS = [PAL.darkViolet, PAL.imperial, PAL.african, PAL.lilac, PAL.lavender];
+for (let i = 0; i < 850; i++) {
+  const th = rnd(0, TAU), rad = rnd(0.95, 2.2);
+  const p = [rad * Math.cos(th), rnd(-1.25, 1.45), rad * Math.sin(th) * 0.8];
+  const drift = [rnd(-0.07, 0.07), rnd(0.05, 0.14), rnd(-0.07, 0.07)];
+  const c = DUST_COLS[Math.floor(rand() * DUST_COLS.length)];
+  put(DUST, p, c, drift, 0, rand());
+}
+
+// 5. WebGL Shaders (Pure GL_POINTS + GL_LINES — 100% consistent with Lily & Sunflower)
 const VS = `
-attribute vec3 aPos;
-attribute vec2 aUV;
-attribute vec4 aMeta;
+attribute vec3 aPos, aCol, aVec;
+attribute vec2 aMeta;
 uniform mat3 uR;
-uniform float uF, uAsp, uT, uReveal, uPulse;
-varying vec2 vUV;
-varying vec3 vWorldPos;
-varying float vTipGlow, vTint;
+uniform float uT, uF, uAsp, uPs, uTypePos, uPulse, uAlpha, uMode;
+varying vec4 vC;
+
+vec3 flow(vec3 p, float t){
+  return vec3(
+    sin(p.y*1.9 + t*0.55) + 0.5*sin(p.z*3.1 + p.x*1.3 + t*0.37),
+    sin(p.x*2.2 + t*0.47 + 1.7) + 0.5*sin(p.z*2.7 - t*0.41 + p.y*0.9),
+    sin(p.x*2.9 + p.y*1.1 + t*0.43) + 0.5*sin(p.y*2.5 - t*0.52));
+}
 
 void main(){
-  float rStart = aMeta.x;
-  float rEnd   = aMeta.y;
-  float seed   = aMeta.z;
-  vTint        = aMeta.w;
+  float order = aMeta.x;
+  float seed  = aMeta.y;
 
-  // Typewriter reveal progress along each phrase
-  float prog = clamp((uReveal - rStart) / max(0.001, rEnd - rStart), 0.0, 1.0);
-  if (prog <= 0.001) {
+  // uMode: 0 = letter points, 1 = edge hairs, 2 = constellation lines, 3 = floating stardust
+  float isText = step(uMode, 0.5);
+  float isHair = step(0.5, uMode) * step(uMode, 1.5);
+  float isConn = step(1.5, uMode) * step(uMode, 2.5);
+  float isDust = step(2.5, uMode);
+
+  // Row-by-row typewriter reveal for letters & edge hairs
+  float reveal = mix(smoothstep(order - 0.45, order, uTypePos), 1.0, isConn + isDust);
+  if (reveal < 0.02) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    vUV = aUV;
-    vWorldPos = vec3(0.0);
-    vTipGlow = 0.0;
+    gl_PointSize = 0.0;
+    vC = vec4(0.0);
     return;
   }
 
-  // Highlight active typing tip
-  vTipGlow = (1.0 - smoothstep(0.65, 1.0, prog)) * step(0.01, prog) * step(uReveal, 0.995);
+  // Active typing spark right at the cursor tip
+  float tipDist = abs(order - uTypePos);
+  float typingSpark = (isText + isHair) * exp(-tipDist * tipDist * 8.0) * step(order - 0.5, uTypePos);
 
-  // Subtle heartbeat pulse
-  float beat = 1.0 + 0.020 * sin(uT * 2.5) + 0.009 * sin(uT * 5.0) + 0.05 * uPulse;
+  // Subtle heartbeat & organic breathing wave (just like Lily & Sunflower)
+  float beat = 1.0 + (1.0 - isDust) * (0.022 * sin(uT * 2.5) + 0.01 * sin(uT * 5.0) + 0.05 * uPulse);
   vec3 p = aPos * beat;
-  vec3 q = uR * p;
-  vWorldPos = q;
-  vUV = aUV;
+  p += (1.0 - isDust) * 0.014 * flow(p, uT);
+  p += isText * 0.0022 * vec3(sin(uT * 2.3 + seed * 90.0), cos(uT * 2.9 + seed * 70.0), sin(uT * 1.7 + seed * 50.0));
 
-  float w = 5.2 - q.z;
-  // Positioned in upper/center area above "Sender te amo Receiver"
-  gl_Position = vec4(q.x * uF / uAsp, (q.y + 0.24) * uF, (-q.z * 0.18) * w, w);
+  // Swaying edge filaments
+  vec3 hv = aVec * (0.75 + 0.45 * sin(uT * 1.5 + seed * 40.0));
+  p += isHair * hv;
+
+  // Floating stardust drift
+  vec3 dv = aVec * sin(uT * 0.75 + seed * 31.4) + vec3(0.04 * cos(uT * 0.6 + seed * 19.0), 0.14 * sin(uT * 0.45 + seed * 23.0), 0.04 * sin(uT * 0.55 + seed * 17.0));
+  p += isDust * dv;
+
+  vec3 q = uR * p;
+  float w = 5.4 - q.z;
+  gl_Position = vec4(q.x * uF / uAsp, (q.y + 0.25) * uF, (-q.z * 0.16) * w, w);
+
+  float twinkle = 1.0 + typingSpark * 0.75 + isDust * (0.35 + 0.5 * sin(uT * 3.1 + seed * 53.0));
+  gl_PointSize = uPs * (5.4 / w) * twinkle * reveal;
+
+  // Sweeping satin lavender light bar across the rotating 3D heart
+  float sweep = sin(q.x * 2.8 + q.y * 1.4 - uT * 1.45);
+  float sheen = smoothstep(0.65, 1.0, sweep) * isText;
+
+  vec3 lavenderGlow = vec3(0.96, 0.88, 1.00);
+  vec3 col = aCol * (0.88 + 0.22 * clamp(q.z + 0.5, 0.0, 1.2));
+  col = mix(col, lavenderGlow, sheen * 0.52 + typingSpark * 0.88 + uPulse * 0.30);
+
+  float dustAlpha = 1.0 - isDust * (0.32 + 0.35 * cos(uT * 2.7 + seed * 41.0));
+  vC = vec4(col, uAlpha * reveal * dustAlpha);
 }`;
 
 const FS = `
 precision mediump float;
-uniform sampler2D uAtlas;
-uniform float uT, uPulse;
-varying vec2 vUV;
-varying vec3 vWorldPos;
-varying float vTipGlow, vTint;
-
+uniform float uIsPoint;
+varying vec4 vC;
 void main(){
-  float a = texture2D(uAtlas, vUV).a;
-  // Discard transparent pixels so background stays 100% pure pitch-black
-  if (a < 0.14) discard;
-
-  // 3D Depth shading: front letters glow bright lavender, side/back letters deepen to Dark Violet
-  float depth = clamp((vWorldPos.z + 0.36) / 0.72, 0.0, 1.0);
-  float depthShade = mix(0.22, 1.0, pow(depth, 1.25));
-
-  // Dark Violet -> African Violet -> French Lilac -> English Lavender palette
-  vec3 darkViolet   = vec3(0.26, 0.04, 0.46);
-  vec3 africanViolet= vec3(0.62, 0.20, 0.88);
-  vec3 frenchLilac  = vec3(0.82, 0.56, 0.98);
-  vec3 engLavender  = vec3(0.96, 0.88, 1.00);
-
-  vec3 rowBase = mix(africanViolet, frenchLilac, vTint);
-  vec3 strokeCol = mix(darkViolet, rowBase, depthShade);
-
-  // Crisp inner glyph core vs soft violet outer anti-alias halo
-  float core = smoothstep(0.22, 0.72, a);
-  vec3 col = mix(darkViolet * 1.2, mix(strokeCol, engLavender, core * 0.65 * depth), a);
-
-  // Sweeping satin light sheen across the turning 3D heart
-  float sweep = sin(vWorldPos.x * 2.7 + vWorldPos.y * 1.4 - uT * 1.45);
-  float sheen = smoothstep(0.68, 1.0, sweep) * depth;
-  col = mix(col, engLavender, sheen * 0.55 + vTipGlow * 0.85 + uPulse * 0.35);
-
-  gl_FragColor = vec4(col * depthShade + darkViolet * 0.12, 1.0);
+  if (uIsPoint > 0.5) {
+    float r = length(gl_PointCoord - 0.5);
+    if (r > 0.5) discard;
+  }
+  gl_FragColor = vC;
 }`;
 
 function compile(type, src) {
@@ -565,81 +609,34 @@ gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
 gl.linkProgram(prog);
 gl.useProgram(prog);
 
-const loc = {
-  aPos:  gl.getAttribLocation(prog, 'aPos'),
-  aUV:   gl.getAttribLocation(prog, 'aUV'),
-  aMeta: gl.getAttribLocation(prog, 'aMeta'),
+const loc = {};
+for (const n of ['aPos', 'aCol', 'aVec', 'aMeta']) loc[n] = gl.getAttribLocation(prog, n);
+const U = {};
+for (const n of ['uR', 'uT', 'uF', 'uAsp', 'uPs', 'uTypePos', 'uPulse', 'uAlpha', 'uMode', 'uIsPoint']) U[n] = gl.getUniformLocation(prog, n);
+
+function makeBuf(arr) {
+  const b = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, b);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
+  return { b, n: arr.length / 11 };
+}
+const B = {
+  pts:  makeBuf(PTS),
+  hair: makeBuf(HAIR),
+  conn: makeBuf(CONN),
+  dust: makeBuf(DUST),
 };
-const U = {
-  uR:      gl.getUniformLocation(prog, 'uR'),
-  uF:      gl.getUniformLocation(prog, 'uF'),
-  uAsp:    gl.getUniformLocation(prog, 'uAsp'),
-  uT:      gl.getUniformLocation(prog, 'uT'),
-  uReveal: gl.getUniformLocation(prog, 'uReveal'),
-  uPulse:  gl.getUniformLocation(prog, 'uPulse'),
-  uAtlas:  gl.getUniformLocation(prog, 'uAtlas'),
-};
 
-const vBuf = gl.createBuffer();
-gl.bindBuffer(gl.ARRAY_BUFFER, vBuf);
-gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V_DATA), gl.STATIC_DRAW);
-
-const iBuf = gl.createBuffer();
-gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iBuf);
-gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(I_DATA), gl.STATIC_DRAW);
-
-// Enable 32-bit element indices if needed (fallback handled cleanly)
-const extUint = gl.getExtension('OES_element_index_uint');
-const idxType = extUint ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
-if (!extUint) {
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(I_DATA), gl.STATIC_DRAW);
+function bind(o) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, o.b);
+  const S = 44;
+  gl.enableVertexAttribArray(loc.aPos);  gl.vertexAttribPointer(loc.aPos,  3, gl.FLOAT, false, S, 0);
+  gl.enableVertexAttribArray(loc.aCol);  gl.vertexAttribPointer(loc.aCol,  3, gl.FLOAT, false, S, 12);
+  gl.enableVertexAttribArray(loc.aVec);  gl.vertexAttribPointer(loc.aVec,  3, gl.FLOAT, false, S, 24);
+  gl.enableVertexAttribArray(loc.aMeta); gl.vertexAttribPointer(loc.aMeta, 2, gl.FLOAT, false, S, 36);
 }
 
-const atlasTex = gl.createTexture();
-gl.bindTexture(gl.TEXTURE_2D, atlasTex);
-gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
-gl.generateMipmap(gl.TEXTURE_2D);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-
-// 6. Ambient Dark Violet & Lavender Stardust
-const DUST = [];
-const DUST_COLS = [
-  [0.26, 0.04, 0.46],
-  [0.48, 0.12, 0.76],
-  [0.72, 0.34, 0.94],
-  [0.92, 0.80, 1.00],
-];
-for (let i = 0; i < 650; i++) {
-  const th = rnd(0, TAU), rad = rnd(0.95, 2.25);
-  const c = DUST_COLS[Math.floor(rand() * DUST_COLS.length)];
-  DUST.push(rad * Math.cos(th), rnd(-1.2, 1.4), rad * Math.sin(th) * 0.8, c[0], c[1], c[2], rnd(0, 1));
-}
-const DUST_VS = `
-attribute vec3 aPos, aCol; attribute float aSeed;
-uniform mat3 uR; uniform float uT, uF, uAsp, uPs;
-varying vec4 vC;
-void main(){
-  vec3 p = aPos + vec3(0.07*sin(uT*0.6 + aSeed*30.0), 0.13*sin(uT*0.45 + aSeed*22.0), 0.07*cos(uT*0.55 + aSeed*18.0));
-  vec3 q = uR * p; float w = 5.2 - q.z;
-  gl_Position = vec4(q.x * uF / uAsp, (q.y + 0.24) * uF, (-q.z * 0.18) * w, w);
-  gl_PointSize = uPs * (5.2 / w) * (0.7 + 0.5 * sin(uT * 2.8 + aSeed * 50.0));
-  vC = vec4(aCol, 0.45 + 0.45 * sin(uT * 2.5 + aSeed * 40.0));
-}`;
-const DUST_FS = `precision mediump float; varying vec4 vC; void main(){ gl_FragColor = vC; }`;
-const dProg = gl.createProgram();
-gl.attachShader(dProg, compile(gl.VERTEX_SHADER, DUST_VS));
-gl.attachShader(dProg, compile(gl.FRAGMENT_SHADER, DUST_FS));
-gl.linkProgram(dProg);
-const dLoc = { aPos: gl.getAttribLocation(dProg, 'aPos'), aCol: gl.getAttribLocation(dProg, 'aCol'), aSeed: gl.getAttribLocation(dProg, 'aSeed') };
-const dUni = { uR: gl.getUniformLocation(dProg, 'uR'), uT: gl.getUniformLocation(dProg, 'uT'), uF: gl.getUniformLocation(dProg, 'uF'), uAsp: gl.getUniformLocation(dProg, 'uAsp'), uPs: gl.getUniformLocation(dProg, 'uPs') };
-const dBuf = gl.createBuffer();
-gl.bindBuffer(gl.ARRAY_BUFFER, dBuf);
-gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(DUST), gl.STATIC_DRAW);
-
-// 7. Resize & Interactive Orbit / Tap Controls
+// 6. Viewport & Interactive Orbit / Tap Controls
 let W, H, DPR;
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
@@ -650,7 +647,7 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-let rotY = -0.22, rotX = 0.05, targetRotX = 0.05;
+let rotY = -0.20, rotX = 0.05, targetRotX = 0.05;
 let dragging = false, lastX = 0, lastY = 0, movedDist = 0;
 let t = 0, pulse = 0, paused = false, last = performance.now();
 
@@ -673,10 +670,10 @@ addEventListener('pointermove', e => {
   targetRotX = clamp(targetRotX + dy * 0.006, -0.55, 0.55);
 });
 addEventListener('pointerup', () => {
-  // Clean tap replays the typing -> turning sequence from t = 0!
+  // Clean tap replays the typing -> turning animation from t = 0
   if (dragging && movedDist < 6) {
     t = 0;
-    rotY = -0.22;
+    rotY = -0.20;
   }
   dragging = false;
 });
@@ -684,84 +681,79 @@ addEventListener('keydown', e => {
   if (e.key === ' ') { paused = !paused; e.preventDefault(); }
 });
 
-function renderLoop(now) {
+function frameLoop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
 
   if (!paused) {
     t += dt;
     pulse = Math.max(0, pulse - dt * 0.9);
-    // Stage 1 (0s - 4.8s): gentle angle while typing in; Stage 2 (4.8s+): continuous 360° turning
     if (!dragging) {
-      if (t < 4.8) {
-        rotY = -0.22 + (t / 4.8) * 0.22;
+      if (t < 5.0) {
+        rotY = -0.20 + (t / 5.0) * 0.20;
       } else {
-        rotY += dt * 0.65;
+        rotY += dt * 0.62;
       }
     }
   }
   rotX += (targetRotX - rotX) * 0.07;
 
-  const reveal = clamp(t / 4.8, 0.0, 1.0);
+  const typePos = clamp((t / 5.0) * (ROWS + 1.5), 0, ROWS + 1.5);
   timerOut.textContent = `t ${t.toFixed(2).padStart(5, '0')}s`;
 
   const cy = Math.cos(rotY), sy = Math.sin(rotY);
   const cx = Math.cos(rotX), sx = Math.sin(rotX);
   const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
   const asp = cv.width / cv.height;
-  const focal = Math.min(5.2 / 2.25, 5.2 * asp / 1.95);
 
   gl.depthMask(true);
   gl.clearColor(0, 0, 0, 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-
-  // 1. Render Crisp 3D Multilingual Letter Heart
-  gl.useProgram(prog);
-  gl.disable(gl.BLEND);
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
-  gl.disable(gl.CULL_FACE);
 
   gl.uniformMatrix3fv(U.uR, false, R);
-  gl.uniform1f(U.uF, focal);
-  gl.uniform1f(U.uAsp, asp);
   gl.uniform1f(U.uT, t);
-  gl.uniform1f(U.uReveal, reveal);
+  gl.uniform1f(U.uAsp, asp);
+  gl.uniform1f(U.uF, Math.min(5.4 / 2.25, 5.4 * asp / 1.95));
+  gl.uniform1f(U.uPs, Math.max(1.7, Math.min(cv.height, cv.width * 1.2) / 900 * 2.35));
+  gl.uniform1f(U.uTypePos, typePos);
   gl.uniform1f(U.uPulse, pulse);
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, atlasTex);
-  gl.uniform1i(U.uAtlas, 0);
 
-  gl.bindBuffer(gl.ARRAY_BUFFER, vBuf);
-  const S = 36;
-  gl.enableVertexAttribArray(loc.aPos);  gl.vertexAttribPointer(loc.aPos,  3, gl.FLOAT, false, S, 0);
-  gl.enableVertexAttribArray(loc.aUV);   gl.vertexAttribPointer(loc.aUV,   2, gl.FLOAT, false, S, 12);
-  gl.enableVertexAttribArray(loc.aMeta); gl.vertexAttribPointer(loc.aMeta, 4, gl.FLOAT, false, S, 20);
+  // 1. Opaque depth-tested 3D multilingual letter points (front cleanly occludes back!)
+  gl.disable(gl.BLEND);
+  gl.depthMask(true);
+  gl.uniform1f(U.uAlpha, 1.0);
+  gl.uniform1f(U.uMode, 0.0);
+  gl.uniform1f(U.uIsPoint, 1.0);
+  bind(B.pts);
+  gl.drawArrays(gl.POINTS, 0, B.pts.n);
 
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iBuf);
-  gl.drawElements(gl.TRIANGLES, I_DATA.length, idxType, 0);
-
-  // 2. Render Subtle Floating Dark Violet & Lavender Stardust
-  gl.useProgram(dProg);
+  // 2. Translucent constellation lines, swaying edge hairs & floating stardust
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   gl.depthMask(false);
 
-  gl.uniformMatrix3fv(dUni.uR, false, R);
-  gl.uniform1f(dUni.uT, t);
-  gl.uniform1f(dUni.uF, focal);
-  gl.uniform1f(dUni.uAsp, asp);
-  gl.uniform1f(dUni.uPs, Math.max(1.6, Math.min(cv.height, cv.width * 1.2) / 900 * 2.2));
+  gl.uniform1f(U.uIsPoint, 0.0);
+  gl.uniform1f(U.uAlpha, 0.16);
+  gl.uniform1f(U.uMode, 2.0);
+  bind(B.conn);
+  gl.drawArrays(gl.LINES, 0, B.conn.n);
 
-  gl.bindBuffer(gl.ARRAY_BUFFER, dBuf);
-  gl.enableVertexAttribArray(dLoc.aPos);  gl.vertexAttribPointer(dLoc.aPos,  3, gl.FLOAT, false, 28, 0);
-  gl.enableVertexAttribArray(dLoc.aCol);  gl.vertexAttribPointer(dLoc.aCol,  3, gl.FLOAT, false, 28, 12);
-  gl.enableVertexAttribArray(dLoc.aSeed); gl.vertexAttribPointer(dLoc.aSeed, 1, gl.FLOAT, false, 28, 24);
-  gl.drawArrays(gl.POINTS, 0, DUST.length / 7);
+  gl.uniform1f(U.uAlpha, 0.65);
+  gl.uniform1f(U.uMode, 1.0);
+  bind(B.hair);
+  gl.drawArrays(gl.LINES, 0, B.hair.n);
 
-  requestAnimationFrame(renderLoop);
+  gl.uniform1f(U.uIsPoint, 1.0);
+  gl.uniform1f(U.uAlpha, 0.85);
+  gl.uniform1f(U.uMode, 3.0);
+  bind(B.dust);
+  gl.drawArrays(gl.POINTS, 0, B.dust.n);
+
+  requestAnimationFrame(frameLoop);
 }
-requestAnimationFrame(renderLoop);
+requestAnimationFrame(frameLoop);
 </script>
 </body>
 </html>
